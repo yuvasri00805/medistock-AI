@@ -1,0 +1,192 @@
+{
+  "entities": {
+    "PharmacyOwner": {
+      "title": "PharmacyOwner",
+      "description": "Pharmacy owner profile and alert preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pharmacyName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "phone": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "licenseNumber": { "type": "string", "minLength": 0, "maxLength": 64 },
+        "defaultSupplierName": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "defaultSupplierContact": { "type": "string", "minLength": 0, "maxLength": 160 },
+        "expiryAlertDays": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "pharmacyName", "ownerName", "email", "expiryAlertDays", "createdAt", "updatedAt"]
+    },
+    "Medicine": {
+      "title": "Medicine",
+      "description": "Medicine batch inventory record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "activeIngredient": { "type": "string", "minLength": 0, "maxLength": 140 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "barcode": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "batchNumber": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-./]+$" },
+        "mfgDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "expiryDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "quantity": { "type": "integer" },
+        "minStockLevel": { "type": "integer" },
+        "unitPrice": { "type": "number" },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "supplierContact": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "sourceType": {
+          "type": "string",
+          "enum": ["manual", "ai_packaging", "barcode", "invoice_direct", "invoice_barcode_verified"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "category",
+        "barcode",
+        "batchNumber",
+        "mfgDate",
+        "expiryDate",
+        "quantity",
+        "minStockLevel",
+        "unitPrice",
+        "supplierName",
+        "supplierContact",
+        "sourceType",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SaleRecord": {
+      "title": "SaleRecord",
+      "description": "Counter dispensing transaction.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "medicineId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "medicineName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "batchNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "barcode": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "quantitySold": { "type": "integer" },
+        "unitPrice": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "customerNote": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "soldAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "medicineId",
+        "medicineName",
+        "batchNumber",
+        "barcode",
+        "quantitySold",
+        "unitPrice",
+        "totalAmount",
+        "soldAt"
+      ]
+    },
+    "ReorderRequest": {
+      "title": "ReorderRequest",
+      "description": "Approval-gated supplier reorder request.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "medicineId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "medicineName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "batchNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "currentStock": { "type": "integer" },
+        "minStockLevel": { "type": "integer" },
+        "suggestedQuantity": { "type": "integer" },
+        "orderedQuantity": { "type": "integer" },
+        "unitPrice": { "type": "number" },
+        "estimatedCost": { "type": "number" },
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "supplierContact": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "status": {
+          "type": "string",
+          "enum": ["pending_approval", "ordered", "delivered", "rejected"]
+        },
+        "aiReason": { "type": "string", "minLength": 0, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "approvedAt": { "type": "string", "format": "date-time" },
+        "deliveredAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "medicineId",
+        "medicineName",
+        "batchNumber",
+        "currentStock",
+        "minStockLevel",
+        "suggestedQuantity",
+        "orderedQuantity",
+        "unitPrice",
+        "estimatedCost",
+        "supplierName",
+        "supplierContact",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Audit ledger of medicine stock changes.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "medicineId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "medicineName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "batchNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "type": {
+          "type": "string",
+          "enum": ["intake", "sale", "restock", "adjustment"]
+        },
+        "quantityDelta": { "type": "integer" },
+        "previousQuantity": { "type": "integer" },
+        "newQuantity": { "type": "integer" },
+        "note": { "type": "string", "minLength": 0, "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "medicineId",
+        "medicineName",
+        "batchNumber",
+        "type",
+        "quantityDelta",
+        "previousQuantity",
+        "newQuantity",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PharmacyOwner" },
+      "description": "Pharmacy owner profile and configuration, private to the authenticated owner."
+    },
+    "/medicines/{medicineId}": {
+      "schema": { "$ref": "#/entities/Medicine" },
+      "description": "Medicine batch inventory records owned by a pharmacy owner."
+    },
+    "/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/SaleRecord" },
+      "description": "Dispensing and sales transactions owned by a pharmacy owner."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/ReorderRequest" },
+      "description": "Approval-gated supplier reorder requests owned by a pharmacy owner."
+    },
+    "/stock_movements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Stock movement audit records owned by a pharmacy owner."
+    }
+  }
+}

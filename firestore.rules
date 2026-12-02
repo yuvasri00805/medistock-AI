@@ -1,0 +1,318 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidDateString(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // --- Entity Validation Blueprints (Anti-Update-Gap) ---
+    function isValidPharmacyOwner(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'pharmacyName', 'ownerName', 'email', 'expiryAlertDays', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'pharmacyName', 'ownerName', 'email', 'phone', 'licenseNumber',
+          'defaultSupplierName', 'defaultSupplierContact', 'expiryAlertDays', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.pharmacyName is string && data.pharmacyName.size() >= 1 && data.pharmacyName.size() <= 120
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && isOptionalString(data, 'phone', 40)
+        && isOptionalString(data, 'licenseNumber', 64)
+        && isOptionalString(data, 'defaultSupplierName', 120)
+        && isOptionalString(data, 'defaultSupplierContact', 160)
+        && data.expiryAlertDays is int && data.expiryAlertDays >= 1 && data.expiryAlertDays <= 365
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMedicine(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'category', 'barcode', 'batchNumber', 'mfgDate', 'expiryDate',
+          'quantity', 'minStockLevel', 'unitPrice', 'supplierName', 'supplierContact',
+          'sourceType', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'activeIngredient', 'category', 'barcode', 'batchNumber',
+          'mfgDate', 'expiryDate', 'quantity', 'minStockLevel', 'unitPrice',
+          'supplierName', 'supplierContact', 'sourceType', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && isOptionalString(data, 'activeIngredient', 140)
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.barcode is string && data.barcode.size() >= 1 && data.barcode.size() <= 64 && data.barcode.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.batchNumber is string && data.batchNumber.size() >= 1 && data.batchNumber.size() <= 64 && data.batchNumber.matches('^[a-zA-Z0-9_\\-./]+$')
+        && isValidDateString(data.mfgDate)
+        && isValidDateString(data.expiryDate)
+        && data.quantity is int && data.quantity >= 0 && data.quantity <= 1000000
+        && data.minStockLevel is int && data.minStockLevel >= 0 && data.minStockLevel <= 100000
+        && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 1000000
+        && data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 120
+        && data.supplierContact is string && data.supplierContact.size() >= 1 && data.supplierContact.size() <= 160
+        && data.sourceType in ['manual', 'ai_packaging', 'barcode', 'invoice_direct', 'invoice_barcode_verified']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSaleRecord(data) {
+      return data.keys().hasAll([
+          'ownerId', 'medicineId', 'medicineName', 'batchNumber', 'barcode',
+          'quantitySold', 'unitPrice', 'totalAmount', 'soldAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'medicineId', 'medicineName', 'batchNumber', 'barcode',
+          'quantitySold', 'unitPrice', 'totalAmount', 'customerNote', 'soldAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.medicineId)
+        && data.medicineName is string && data.medicineName.size() >= 1 && data.medicineName.size() <= 140
+        && data.batchNumber is string && data.batchNumber.size() >= 1 && data.batchNumber.size() <= 64
+        && data.barcode is string && data.barcode.size() >= 1 && data.barcode.size() <= 64
+        && data.quantitySold is int && data.quantitySold >= 1 && data.quantitySold <= 100000
+        && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 1000000
+        && data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 100000000
+        && isOptionalString(data, 'customerNote', 200)
+        && data.soldAt is timestamp;
+    }
+
+    function isValidReorderRequest(data) {
+      return data.keys().hasAll([
+          'ownerId', 'medicineId', 'medicineName', 'batchNumber', 'currentStock',
+          'minStockLevel', 'suggestedQuantity', 'orderedQuantity', 'unitPrice',
+          'estimatedCost', 'supplierName', 'supplierContact', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'medicineId', 'medicineName', 'batchNumber', 'currentStock',
+          'minStockLevel', 'suggestedQuantity', 'orderedQuantity', 'unitPrice',
+          'estimatedCost', 'supplierName', 'supplierContact', 'status', 'aiReason',
+          'createdAt', 'updatedAt', 'approvedAt', 'deliveredAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.medicineId)
+        && data.medicineName is string && data.medicineName.size() >= 1 && data.medicineName.size() <= 140
+        && data.batchNumber is string && data.batchNumber.size() >= 1 && data.batchNumber.size() <= 64
+        && data.currentStock is int && data.currentStock >= 0 && data.currentStock <= 1000000
+        && data.minStockLevel is int && data.minStockLevel >= 0 && data.minStockLevel <= 100000
+        && data.suggestedQuantity is int && data.suggestedQuantity >= 1 && data.suggestedQuantity <= 100000
+        && data.orderedQuantity is int && data.orderedQuantity >= 1 && data.orderedQuantity <= 100000
+        && data.unitPrice is number && data.unitPrice >= 0 && data.unitPrice <= 1000000
+        && data.estimatedCost is number && data.estimatedCost >= 0 && data.estimatedCost <= 100000000
+        && data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 120
+        && data.supplierContact is string && data.supplierContact.size() >= 1 && data.supplierContact.size() <= 160
+        && data.status in ['pending_approval', 'ordered', 'delivered', 'rejected']
+        && isOptionalString(data, 'aiReason', 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('approvedAt' in data) || data.approvedAt is timestamp)
+        && (!('deliveredAt' in data) || data.deliveredAt is timestamp);
+    }
+
+    function isValidStockMovement(data) {
+      return data.keys().hasAll([
+          'ownerId', 'medicineId', 'medicineName', 'batchNumber', 'type',
+          'quantityDelta', 'previousQuantity', 'newQuantity', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'medicineId', 'medicineName', 'batchNumber', 'type',
+          'quantityDelta', 'previousQuantity', 'newQuantity', 'note', 'createdAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.medicineId)
+        && data.medicineName is string && data.medicineName.size() >= 1 && data.medicineName.size() <= 140
+        && data.batchNumber is string && data.batchNumber.size() >= 1 && data.batchNumber.size() <= 64
+        && data.type in ['intake', 'sale', 'restock', 'adjustment']
+        && data.quantityDelta is int && data.quantityDelta >= -1000000 && data.quantityDelta <= 1000000
+        && data.previousQuantity is int && data.previousQuantity >= 0 && data.previousQuantity <= 1000000
+        && data.newQuantity is int && data.newQuantity >= 0 && data.newQuantity <= 1000000
+        && isOptionalString(data, 'note', 240)
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Connection test helper document (no PII)
+    match /test/connection {
+      allow get: if isSignedIn();
+    }
+
+    // Pharmacy Owner Profile (Strict PII Isolation)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidPharmacyOwner(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidPharmacyOwner(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'pharmacyName', 'ownerName', 'email', 'phone', 'licenseNumber',
+          'defaultSupplierName', 'defaultSupplierContact', 'expiryAlertDays', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Medicine Inventory Batches
+    match /medicines/{medicineId} {
+      allow get: if isValidId(medicineId) && isOwner(existing().ownerId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(medicineId)
+        && isVerifiedUser()
+        && isValidMedicine(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(medicineId)
+        && isVerifiedUser()
+        && isOwner(existing().ownerId)
+        && isValidMedicine(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Counter Sale / Dispense (quantity decreases)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt'])
+            && incoming().quantity < existing().quantity
+          )
+          ||
+          // Action: Supplier Delivery Restock (quantity increases)
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'updatedAt'])
+            && incoming().quantity > existing().quantity
+          )
+          ||
+          // Action: Owner Edit Batch Details
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'activeIngredient', 'category', 'barcode', 'batchNumber',
+            'mfgDate', 'expiryDate', 'quantity', 'minStockLevel', 'unitPrice',
+            'supplierName', 'supplierContact', 'sourceType', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(medicineId) && isOwner(existing().ownerId);
+    }
+
+    // Counter Sales (Append-Only Audit Trail)
+    match /sales/{saleId} {
+      allow get: if isValidId(saleId) && isOwner(existing().ownerId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(saleId)
+        && isVerifiedUser()
+        && isValidSaleRecord(incoming())
+        && incoming().soldAt == request.time
+        && getAfter(/databases/$(database)/documents/medicines/$(incoming().medicineId)).data.ownerId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    // Approval-Gated Supplier Reorders (Strict State Machine)
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isOwner(existing().ownerId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(orderId)
+        && isVerifiedUser()
+        && isValidReorderRequest(incoming())
+        && incoming().status == 'pending_approval'
+        && !('approvedAt' in incoming())
+        && !('deliveredAt' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/medicines/$(incoming().medicineId))
+        && get(/databases/$(database)/documents/medicines/$(incoming().medicineId)).data.ownerId == request.auth.uid;
+      allow update: if isValidId(orderId)
+        && isVerifiedUser()
+        && isOwner(existing().ownerId)
+        && isValidReorderRequest(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().medicineId == existing().medicineId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        // Terminal state locking: delivered and rejected orders cannot be modified
+        && existing().status in ['pending_approval', 'ordered']
+        && (
+          // Action: Owner Approves Order
+          (
+            existing().status == 'pending_approval'
+            && incoming().status == 'ordered'
+            && incoming().approvedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'orderedQuantity', 'estimatedCost', 'approvedAt', 'updatedAt'
+            ])
+          )
+          ||
+          // Action: Owner Rejects Order
+          (
+            existing().status == 'pending_approval'
+            && incoming().status == 'rejected'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          ||
+          // Action: Mark Supplier Delivery Received
+          (
+            existing().status == 'ordered'
+            && incoming().status == 'delivered'
+            && incoming().deliveredAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'deliveredAt', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    // Stock Movement Audit Ledger (Append-Only)
+    match /stock_movements/{movementId} {
+      allow get: if isValidId(movementId) && isOwner(existing().ownerId);
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(movementId)
+        && isVerifiedUser()
+        && isValidStockMovement(incoming())
+        && incoming().createdAt == request.time
+        && getAfter(/databases/$(database)/documents/medicines/$(incoming().medicineId)).data.ownerId == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}
